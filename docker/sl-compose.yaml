@@ -1,0 +1,138 @@
+version: "3"
+services:
+  postgres:
+    image: postgres:15
+    container_name: postgres
+    env_file: dev.env
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    ports:
+      - "5432:5432"
+
+  serving-user:
+    build:
+      context: ..
+      dockerfile: docker/sl.Dockerfile
+      target: runtime
+    image: sl:latest
+    container_name: serving-user
+    ports:
+      - "8001:8001"
+    entrypoint: ["/bin/sh", "-c", "./cmds/startup_serving_rest.sh"]
+    env_file: dev.env
+    environment:
+      APP_SERVICE: serving-layer
+      APP_COMPONENT: user
+      APP_VERSION: 1.0.0
+    depends_on:
+      - postgres
+
+  invoice-worker:
+    build:
+      context: ..
+      dockerfile: docker/worker.Dockerfile
+      target: runtime
+    image: invoice-worker:latest
+    container_name: invoice-worker
+    env_file: dev.env
+    environment:
+      WORKER_POLL_INTERVAL: 5
+      WORKER_BATCH_SIZE: 10
+    depends_on:
+      - postgres
+      - minio
+    restart: unless-stopped
+
+  contract-worker:
+    image: invoice-worker:latest
+    container_name: contract-worker
+    entrypoint: ["python", "-m", "serving.contract_worker_main"]
+    env_file: dev.env
+    environment:
+      WORKER_POLL_INTERVAL: 5
+      WORKER_BATCH_SIZE: 10
+    depends_on:
+      - postgres
+      - minio
+    restart: unless-stopped
+    volumes:
+      - ../serving:/app/serving
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio123
+    volumes:
+      - ./minio-data:/data
+
+  # kafka:
+  #   image: confluentinc/cp-kafka:latest
+  #   hostname: kafka
+  #   container_name: kafka
+  #   ports:
+  #     - "9092:9092"
+  #     - "29092:29092"    # для Python/AIoKafka с Mac
+  #     - "9093:9093"
+  #   environment:
+  #     KAFKA_KRAFT_MODE: "true"  # This enables KRaft mode in Kafka.
+  #     KAFKA_PROCESS_ROLES: controller,broker  # Kafka acts as both broker and controller.
+  #     KAFKA_NODE_ID: 1  # A unique ID for this Kafka instance.
+  #     KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"  # Defines the controller voters.
+  #     KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,PLAINTEXT_HOST://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+  #     KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+  #     KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  #     KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+  #     KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29092
+  #     KAFKA_LOG_DIRS: /var/lib/kafka/data  # Where Kafka stores its logs.
+  #     KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"  # Kafka will automatically create topics if needed.
+  #     KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1  # Since we’re running one broker, one replica is enough.
+  #     KAFKA_LOG_RETENTION_HOURS: 168  # Keep logs for 7 days.
+  #     KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0  # No delay for consumer rebalancing.
+  #     CLUSTER_ID: "Mk3OEYBSD34fcwNTJENDM2Qd"  # A unique ID for the Kafka cluster.
+  #   volumes:
+  #     - ./data:/var/lib/kafka/data  # Store Kafka logs on your local machine.
+
+  # kafka-ui:
+  #   image: provectuslabs/kafka-ui:latest
+  #   container_name: kafka-ui
+  #   depends_on:
+  #     kafka:
+  #       condition: service_started
+  #     schema-registry:
+  #       condition: service_healthy
+  #   ports:
+  #     - "8080:8080"
+  #   environment:
+  #     KAFKA_CLUSTERS_0_NAME: local-kafka
+  #     KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+  #     KAFKA_CLUSTERS_0_SCHEMAREGISTRY: http://schema-registry:8081
+
+
+  # schema-registry:
+  #   image: confluentinc/cp-schema-registry:7.5.0
+  #   container_name: schema-registry
+  #   hostname: schema-registry
+  #   depends_on:
+  #     - kafka
+  #   ports:
+  #     - "8081:8081"
+  #   environment:
+  #     SCHEMA_REGISTRY_HOST_NAME: schema-registry
+  #     SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+  #     SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8081/subjects"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 5
+  #     start_period: 30s
+
+
+
+volumes:
+  postgres_data:

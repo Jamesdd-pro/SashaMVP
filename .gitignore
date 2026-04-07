@@ -1,0 +1,18 @@
+/venv/
+/.venv/
+.idea
+__pycache__
+.pytest_cache
+.vscode/
+.mypy_cache
+.ruff_cache
+.ropeproject
+docker/connectors
+docker/data/**
+docker/data
+docker/data/*
+docker/minio-data
+docker/minio-data/*
+docker/plugins
+# Production secrets
+docker/prod.env

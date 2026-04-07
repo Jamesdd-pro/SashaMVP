@@ -1,0 +1,86 @@
+flowchart TD
+
+%% === Data Source Layer ===
+subgraph DataSourceLayer [Data Source Layer]
+    A1[PMS Config Loader]
+    A2[PMS Connector]
+    A3[MCP Transformer]
+    A4[Validation Layer]
+    A5[Temporal Workflow]
+    A6[Kafka Producer]
+    A1 --> A2 --> A3 --> A4 --> A5 --> A6
+end
+
+A6 --> B1
+
+%% === Ingestion Layer ===
+subgraph IngestionLayer [Ingestion Layer]
+    B1[Kafka Raw Events]
+end
+
+B1 --> C1
+
+%% === Storage Layer ===
+subgraph StorageLayer [Storage Layer]
+    C1[Flink Job]
+    C2[MiniO Parquet]
+    C3[ClickHouse Raw]
+    C1 --> C2
+    C1 --> C3
+end
+
+C2 --> D1
+
+%% === Compute Layer ===
+subgraph ComputeLayer [Compute Layer]
+    D1[Trino]
+    D2[ML Service]
+    D3[ClickHouse Data Marts]
+    D1 --> D2 --> D3
+end
+
+D3 --> E3
+
+%% === Serving Layer ===
+subgraph ServingLayer [Serving Layer]
+    E1[API Service]
+    E2[Redis Cache]
+    E3[ClickHouse Serving]
+    E1 --> E2
+    E1 --> E3
+end
+
+%% === Frontend ===
+subgraph Frontend
+    F1[Web App]
+    F1 --> E1
+end
+
+%% === Observability ===
+subgraph Observability
+    G1[Prometheus + Grafana]
+    G2[Jaeger]
+    G3[Loki]
+    G4[Kafka Lag Exporter]
+    G5[Flink Metrics Exporter]
+end
+
+A5 --> G2
+C1 --> G5
+B1 --> G4
+E1 --> G1
+E1 --> G2
+E1 --> G3
+
+%% === Infra ===
+subgraph Infra
+    H1[Schema Registry]
+    H2[Audit Log]
+    H3[Snapshot Tables]
+    H4[Lineage Tool]
+end
+
+A3 --> H1
+C2 --> H2
+D3 --> H3
+D2 --> H4

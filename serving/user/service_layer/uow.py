@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+import abc
+from typing import Any, Callable
+
+from sqlalchemy.ext.asyncio import (
+	AsyncSession,
+	async_sessionmaker,
+	create_async_engine,
+)
+
+from serving.config import settings
+from serving.user.adapters import repository
+
+
+class AbstractUnitOfWork(abc.ABC):
+	users: repository.UserAbstractRepository
+
+	async def __aenter__(self) -> AbstractUnitOfWork:
+		return self
+
+	async def __aexit__(self, *args: Any) -> None:
+		await self.rollback()
+
+	async def commit(self) -> None:
+		await self._commit()
+
+	@abc.abstractmethod
+	async def _commit(self) -> None:
+		raise NotImplementedError
+
+	@abc.abstractmethod
+	async def rollback(self) -> None:
+		raise NotImplementedError
+
+
+async_session_maker = async_sessionmaker(
+	create_async_engine(
+		str(settings.PG_DSN),
+		isolation_level="REPEATABLE READ",
+		future=True,
+		echo=False,
+		pool_size=20,
+		max_overflow=0,
+	),
+	expire_on_commit=False,
+)
+
+
+class SqlAlchemyUoW(AbstractUnitOfWork):
+	def __init__(self, session_factory: Callable = async_session_maker) -> None:
+		self.session_factory = session_factory
+
+	async def __aenter__(self) -> AbstractUnitOfWork:
+		self.session: AsyncSession = self.session_factory()
+		self.users = repository.UserSqlAlchemyRepository(self.session)
+		return await super().__aenter__()
+
+	async def __aexit__(self, *args: Any) -> None:
+		await super().__aexit__(*args)
+		await self.session.close()
+
+	async def _commit(self) -> None:
+		await self.session.commit()
+
+	async def rollback(self) -> None:
+		await self.session.rollback()

@@ -1,0 +1,63 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: profix-postgres
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: pass
+      POSTGRES_DB: database
+    ports:
+      - "5432:5432"
+    volumes:
+      - profix_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d database"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: docker/sl.Dockerfile
+      target: runtime
+    image: profix-api:latest
+    container_name: profix-migrate
+    entrypoint: ["/bin/sh", "-c", "./cmds/migrate_db.sh"]
+    environment:
+      PG_DSN_MIGRATE: postgresql://user:pass@postgres:5432/database
+      PG_DSN: postgresql+asyncpg://user:pass@postgres:5432/database
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  serving-api:
+    image: profix-api:latest
+    container_name: profix-api
+    ports:
+      - "8001:8001"
+    entrypoint: ["/bin/sh", "-c", "./cmds/startup_serving_rest.sh"]
+    environment:
+      PG_DSN: postgresql+asyncpg://user:pass@postgres:5432/database
+      PG_DSN_MIGRATE: postgresql://user:pass@postgres:5432/database
+      EMAIL_WORKER_ENABLED: "false"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: docker/frontend.Dockerfile
+    image: profix-frontend:latest
+    container_name: profix-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      API_URL: http://serving-api:8001
+    depends_on:
+      - serving-api
+
+volumes:
+  profix_pg_data:

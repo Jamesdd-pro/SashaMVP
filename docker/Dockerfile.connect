@@ -1,0 +1,15 @@
+FROM confluentinc/cp-kafka-connect:7.5.0
+
+USER root
+
+# Установка AWS CLI и MinIO Client (для теста)
+RUN apt-get update && \
+    apt-get install -y awscli wget unzip && \
+    wget https://dl.min.io/client/mc/release/linux-amd64/mc && \
+    chmod +x mc && \
+    mv mc /usr/bin/mc
+
+# Установка S3 Sink Connector через Confluent Hub
+RUN confluent-hub install --no-prompt confluentinc/kafka-connect-s3:latest
+
+USER appuser

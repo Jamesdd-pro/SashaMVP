@@ -1,0 +1,28 @@
+{
+    "name": "s3-sink-bronze",
+    "config": {
+      "connector.class": "io.confluent.connect.s3.S3SinkConnector",
+      "tasks.max": "1",
+      "topics": "reservations",
+      "s3.bucket.name": "dl-medallion",
+      "s3.region": "us-east-1",
+      "store.url": "http://minio:9000",
+      "aws.access.key.id": "minio",
+      "aws.secret.access.key": "minio123",
+      "s3.path_style_access": "true",
+      "storage.class": "io.confluent.connect.s3.storage.S3Storage",
+      "format.class": "io.confluent.connect.s3.format.avro.AvroFormat",
+      "schema.compatibility": "NONE",
+      "partitioner.class": "io.confluent.connect.storage.partitioner.FieldPartitioner",
+      "partition.field.name": "hotel_id",
+      "topics.dir": "bronze",
+      "path.format": "hotel_id=${hotel_id}/data_source=${data_source}/entity=${entity}/date=${YYYY-MM-dd}",
+      "locale": "en",
+      "timezone": "UTC",
+      "flush.size": "1000",
+      "rotate.schedule.interval.ms": "60000",
+      "key.converter": "org.apache.kafka.connect.storage.StringConverter",
+      "value.converter": "io.confluent.connect.avro.AvroConverter",
+      "value.converter.schema.registry.url": "http://schema-registry:8081"
+    }
+  }
